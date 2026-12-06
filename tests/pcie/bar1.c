@@ -27,6 +27,7 @@ typedef uint64_t resource_size_t;
 #define DEFINE_MUTEX(name) pthread_mutex_t name = PTHREAD_MUTEX_INITIALIZER
 #define pci_info(pdev, ...) ((void)(pdev))
 #define pci_err(pdev, ...) ((void)(pdev))
+#define GU_XVE_BAR1_REBAR_OFFSET 0x00088dccu
 
 struct resource {
 	u64 start, end;
@@ -39,7 +40,7 @@ struct pci_dev {
 	struct pci_host_bridge bridge;
 	struct pci_dev *bus;
 	int dev, capacity, calls, fail_error;
-	bool clear_failure, clear_assignment, fail_claim, stuck_decoder;
+	bool clear_failure, clear_assignment, fail_claim, stuck_decoder, strict_sizes;
 	u64 sizes;
 	u16 command;
 	u32 config[128], saved_config_space[16];
@@ -50,6 +51,15 @@ static struct resource root;
 static _Thread_local bool locked;
 static unsigned int host_writes;
 static const u64 host_offset = 1ULL << 44;
+static int bar1_max_exp = -1;
+static u32 rebar_ladder_write;
+
+/* The BAR0 window is not modelled: record the ladder cap, check the encoding. */
+static void writel(u32 value, void *addr)
+{
+	(void)addr;
+	rebar_ladder_write = value;
+}
 
 static void mutex_lock(pthread_mutex_t *mutex)
 {
@@ -81,8 +91,14 @@ static int pci_read_config_dword(struct pci_dev *pdev, int offset, u32 *value) {
 static int pci_write_config_dword(struct pci_dev *pdev, int offset, u32 value)
 {
 	assert(locked && !(pdev->command & PCI_COMMAND_MEMORY));
-	if (offset != 0x110 || !pdev->stuck_decoder)
-		pdev->config[offset / 4] = value;
+	if (offset == 0x110 && pdev->stuck_decoder)
+		return 0;
+	/* A REBAR size field only accepts a size the capability advertises: asking
+	 * for a larger one than the table expresses leaves the field untouched. */
+	if (offset == 0x110 && pdev->strict_sizes &&
+	    !(pdev->sizes & BIT_ULL((value & PCI_REBAR_CTRL_BAR_SIZE) >> PCI_REBAR_CTRL_BAR_SHIFT)))
+		return 0;
+	pdev->config[offset / 4] = value;
 	return 0;
 }
 static u64 pci_bus_address(struct pci_dev *pdev, unsigned int bar) { return pdev->resource[bar].start - host_offset; }
@@ -91,7 +107,7 @@ static int gu_host_writes(void *dev, void *bar, resource_size_t len, const void 
 	struct pci_dev *pdev = (struct pci_dev *)((char *)dev - __builtin_offsetof(struct pci_dev, dev));
 	(void)bar; (void)len; (void)table; (void)stage;
 	assert(locked && (pdev->command & PCI_COMMAND_MEMORY));
-	pdev->config[0x110 / 4] = 1 | (16 << PCI_REBAR_CTRL_BAR_SHIFT);
+	pdev->config[0x110 / 4] = 1 | ((pdev->strict_sizes ? fls64(pdev->sizes) - 1 : 16) << PCI_REBAR_CTRL_BAR_SHIFT);
 	/* Changing the decoder can invalidate address bits in the old BAR. */
 	pdev->config[PCI_BASE_ADDRESS_1 / 4] = 0xc;
 	pdev->config[(PCI_BASE_ADDRESS_1 / 4) + 1] &= ~0xf;
@@ -258,11 +274,13 @@ int main(void)
 	pdev.capacity = 6;
 	pdev.fail_claim = true;
 	assert(gu_pcie_bar1_resize(&pdev, NULL, 0, &family) == -EBUSY);
-	assert(pdev.calls == 1 && !(pdev.command & PCI_COMMAND_MEMORY) && !locked);
+	/* Every exit puts memory decoding back: a card left decoding-off reads
+	 * all-ones for the rest of the boot, which is worse than the -EBUSY. */
+	assert(pdev.calls == 1 && pdev.command == (PCI_COMMAND_MEMORY | PCI_COMMAND_INTX_DISABLE) && !locked);
 	init_card(&pdev);
 	pdev.stuck_decoder = true;
 	assert(gu_pcie_bar1_resize(&pdev, NULL, 0, &family) == -EIO);
-	assert(!(pdev.command & PCI_COMMAND_MEMORY) && !locked);
+	assert(pdev.command == (PCI_COMMAND_MEMORY | PCI_COMMAND_INTX_DISABLE) && !locked);
 	init_card(&pdev);
 	pdev.resource[1] = (struct resource){0};
 	assert(gu_pcie_bar1_resize(&pdev, NULL, 0, &family) == -ENODEV);
@@ -271,6 +289,29 @@ int main(void)
 	pdev.bridge.preserve_config = true;
 	assert(!gu_pcie_bar1_resize(&pdev, NULL, 0, &family));
 	check_card(&pdev, 6);
+	/* Firmware can leave BAR1 above the top of the REBAR table (a converted
+	 * GA100 boots at 128 GiB on a capability that stops at 64 GiB). Restoring
+	 * that size is a no-op, not a failed unlock: the decoder is already there. */
+	init_card(&pdev);
+	pdev.resource[1].end = pdev.resource[1].start + pci_rebar_size_to_bytes(16) - 1;
+	pdev.sizes = BIT_ULL(6) | BIT_ULL(14);
+	pdev.strict_sizes = true;
+	assert(!gu_pcie_bar1_resize(&pdev, NULL, 0, &family));
+	assert(!pdev.calls && !locked);
+	assert(pci_resource_len(&pdev, 1) == pci_rebar_size_to_bytes(16));
+	/* The field saturates at the top of the table; asking for the firmware's
+	 * size would fail its own readback and abort the whole unlock. */
+	assert((pdev.config[0x110 / 4] & PCI_REBAR_CTRL_BAR_SIZE) == (u32)14 << PCI_REBAR_CTRL_BAR_SHIFT);
+	assert(pdev.command == (PCI_COMMAND_MEMORY | PCI_COMMAND_INTX_DISABLE));
+	/* The advertised ladder can be capped, so nothing is ever asked for above
+	 * what the firmware assigned. Bit 31 opens the full XVE ladder. */
+	init_card(&pdev);
+	pdev.capacity = 14;
+	bar1_max_exp = 14;
+	assert(!gu_pcie_bar1_resize(&pdev, NULL, 0, &family));
+	assert(rebar_ladder_write == (0x80000000u | 14));
+	check_card(&pdev, 14);
+	bar1_max_exp = -1;
 	struct pci_dev cards[8];
 	pthread_t threads[ARRAY_SIZE(cards)];
 	unsigned int before = host_writes;
@@ -285,5 +326,5 @@ int main(void)
 		check_card(&cards[i], 14);
 	}
 	assert(host_writes == before + ARRAY_SIZE(cards));
-	puts("BAR1 resize: allocation failures, original-window fallback, decoder and address recovery, and eight concurrent callers passed");
+	puts("BAR1 resize: allocation failures, original-window fallback, decoder and address recovery, decoding restored on every exit, a size REBAR cannot express, the ladder cap, and eight concurrent callers passed");
 }
