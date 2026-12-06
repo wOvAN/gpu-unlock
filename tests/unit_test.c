@@ -199,6 +199,7 @@ static void test_recipes_and_payloads(void)
 		{ 0x2786, 0x194 }, /* RTX 4070 (AD104) */
 		{ 0x27e0, 0x194 }, /* RTX 4080 Laptop (AD104M) */
 		{ 0x2805, 0x196 }, /* RTX 4060 Ti 16 GB (AD106) */
+		{ 0x2808, 0x196 }, /* RTX 4060 (AD106) */
 		{ 0x2820, 0x196 }, /* RTX 4070 Laptop (AD106) */
 		{ 0x28a0, 0x197 }, /* RTX 4060 Laptop (AD107) */
 		{ 0x28a1, 0x197 }, /* RTX 4050 Laptop (AD107) */
