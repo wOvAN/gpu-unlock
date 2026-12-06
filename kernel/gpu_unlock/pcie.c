@@ -306,10 +306,18 @@ static int bar1_control(struct pci_dev *pdev)
 
 /* The unlock changes the decoder before Linux can allocate its new window.
  * Restore the old size so failed PCI resize attempts roll back to that size. */
-static int set_bar1_size(struct pci_dev *pdev, int control, int size)
+static int set_bar1_size(struct pci_dev *pdev, int control, int size, u64 sizes)
 {
 	u32 ctrl, observed;
 	int ret;
+
+	/* The firmware can leave BAR1 larger than the REBAR table can express: a
+	 * converted GA100 boots with 128 GiB while its capability stops at 64 GiB.
+	 * Such a size cannot be written back and asking for it can only fail, so
+	 * leave the decoder where the firmware put it -- which is what restoring
+	 * that size was always meant to achieve. The addresses are still restored. */
+	if (!(sizes & BIT_ULL(size)))
+		return 0;
 
 	ret = pci_read_config_dword(pdev, control, &ctrl);
 	if (ret)
@@ -324,13 +332,13 @@ static int set_bar1_size(struct pci_dev *pdev, int control, int size)
 	       (ctrl & PCI_REBAR_CTRL_BAR_SIZE) ? 0 : -EIO;
 }
 
-static int restore_bars(struct pci_dev *pdev, int control, int size,
+static int restore_bars(struct pci_dev *pdev, int control, int size, u64 sizes,
 			const struct resource *saved)
 {
 	unsigned int i;
 	int ret;
 
-	ret = set_bar1_size(pdev, control, size);
+	ret = set_bar1_size(pdev, control, size, sizes);
 	if (ret)
 		return ret;
 	for (i = 0; i < ARRAY_SIZE(resize_bars); i++) {
@@ -379,6 +387,7 @@ int gu_pcie_bar1_resize(struct pci_dev *pdev, void __iomem *bar, resource_size_t
 {
 	struct resource saved[ARRAY_SIZE(resize_bars)];
 	int old, control, size, ret = 0, error;
+	bool decode_off = false;
 	unsigned int i;
 	u64 sizes;
 	u16 cmd;
@@ -430,7 +439,10 @@ int gu_pcie_bar1_resize(struct pci_dev *pdev, void __iomem *bar, resource_size_t
 		ret = pcibios_err_to_errno(ret);
 		goto out;
 	}
-	ret = restore_bars(pdev, control, old, saved);
+	/* From here every exit must put memory decoding back, or the device stops
+	 * answering reads for the rest of the boot. */
+	decode_off = true;
+	ret = restore_bars(pdev, control, old, sizes, saved);
 	if (ret)
 		goto out;
 	for (size = fls64(sizes) - 1; size > old; size--) {
@@ -448,7 +460,7 @@ int gu_pcie_bar1_resize(struct pci_dev *pdev, void __iomem *bar, resource_size_t
 		}
 		/* Reclaim the working windows before another attempt. If none of
 		 * the larger sizes fit, these are also the successful fallback. */
-		error = restore_bars(pdev, control, old, saved);
+		error = restore_bars(pdev, control, old, sizes, saved);
 		if (error) {
 			ret = error;
 			goto out;
@@ -457,13 +469,17 @@ int gu_pcie_bar1_resize(struct pci_dev *pdev, void __iomem *bar, resource_size_t
 			break;
 		ret = 0;
 	}
-	error = pci_write_config_word(pdev, PCI_COMMAND, cmd);
-	if (!ret && error)
-		ret = pcibios_err_to_errno(error);
 	if (!ret)
 		pci_info(pdev, "gpu_unlock: BAR1 resized to %llu MiB\n",
 			 (unsigned long long)(pci_resource_len(pdev, GU_BAR1) >> 20));
 out:
+	/* On every path, not just the successful one: returning with decoding off
+	 * leaves the chip reading all-ones and the GSP faulting on its first load. */
+	if (decode_off) {
+		error = pci_write_config_word(pdev, PCI_COMMAND, cmd);
+		if (!ret && error)
+			ret = pcibios_err_to_errno(error);
+	}
 	if (ret)
 		pci_err(pdev, "gpu_unlock: BAR1 resize failed: %d\n", ret);
 	mutex_unlock(&bar1_lock);
