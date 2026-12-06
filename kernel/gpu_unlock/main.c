@@ -260,9 +260,10 @@ static int relink_one(struct card *card)
 	pci_read_config_word(pdev, PCI_COMMAND, &command);
 	if (pdev->driver && !strcmp(pdev->driver->name, "nvidia") &&
 	    pdev->current_state == PCI_D0 && (command & PCI_COMMAND_MEMORY) &&
-	    (bar = pci_iomap(pdev, 0, 0))) {
+	    (bar = pci_iomap(pdev, 0, GU_WPR2_ADDR_HI_OFFSET + 4))) {
 		/* Binding persists during suspend. Wait for the driver to publish
-		 * its protected firmware region again before touching link policy. */
+		 * its protected firmware region again before touching link policy.
+		 * The map length is what refuses a BAR0 too small to hold WPR2_HI. */
 		wpr_hi = readl(bar + GU_WPR2_ADDR_HI_OFFSET);
 		if (!(wpr_hi >> 4) || wpr_hi == ~0u ||
 		    (wpr_hi & 0xffff0000u) == 0xbadf0000u)
