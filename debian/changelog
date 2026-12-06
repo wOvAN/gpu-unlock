@@ -1,3 +1,32 @@
+gpu-unlock (3.1.0) UNRELEASED; urgency=medium
+
+  * Take the fixes the field reported against 3.0.0. A BAR1 restore of a size
+    REBAR cannot express is a no-op instead of an aborted unlock: a converted
+    GA100 boots with 128 GiB on a capability that stops at 64 GiB, and the
+    restore failed its own readback, so the transaction died before the ECC
+    block in its tail. Memory decoding is now put back on every exit of the
+    resize, not only the successful one, so a failure leaves the card readable
+    instead of reading all-ones until the next power cycle.
+  * A GFW-published capacity smaller than the decoded range is preserved
+    rather than refused, which is what firmware that reserves framebuffer for
+    itself publishes; the strict comparison aborted the default GeForce
+    configuration (ECC off) on a 8 MiB reservation. The published size is
+    still refused when it is zero or above the decoded range, so capacity is
+    never manufactured.
+  * The Falcon launch range-checks os_code_off together with code_off and
+    data_off, and a relink against a BAR0 too small to hold WPR2_HI is
+    refused by the map length instead of reading past it.
+  * gpu_unlock.bar1_max_exp caps the advertised BAR1 size ladder, for boards
+    whose firmware already programmed a larger BAR1 than the ladder default:
+    asking above the assignment is refused by the kernel and leaves the MMIO
+    block unreadable, so the cap makes the resize a no-op.
+  * linux/umh.h is included explicitly on Linux 7.4 and newer, where kmod.h
+    stopped pulling it in, so the DKMS build does not break there.
+  * AD106 0x2808 (RTX 4060), reported unlocked with +61% BF16 GEMM, is in the
+    card table and pinned with its chip in the host test.
+
+ -- Zagitta <zetlon+github@gmail.com>  Sun, 06 Dec 2026 00:00:00 +0000
+
 gpu-unlock (3.0.0) UNRELEASED; urgency=medium
 
   * Merge the upstream 3.0.0-beta line: CMP 170HX compute, PCIe Gen2, BAR1 and

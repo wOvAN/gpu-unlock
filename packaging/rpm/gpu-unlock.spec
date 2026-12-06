@@ -1,7 +1,7 @@
 %global nvver 610.43.03
 
 Name: gpu-unlock
-Version: 3.0.0
+Version: 3.1.0
 Release: 1%{?dist}
 Summary: GeForce BF16 unlock before the NVIDIA driver loads
 License: GPL-2.0-only
@@ -142,6 +142,23 @@ if [ "$1" -eq 0 ]; then
 fi
 
 %changelog
+* Sun Dec 06 2026 Zagitta <zetlon+github@gmail.com> - 3.1.0-1
+- Take the fixes the field reported against 3.0.0: restoring a BAR1 size REBAR
+  cannot express is a no-op instead of an aborted unlock, and memory decoding
+  is put back on every exit of the resize, so a failed resize leaves the card
+  readable instead of reading all-ones until the next power cycle.
+- Preserve a GFW-published capacity smaller than the decoded range, which is
+  what firmware that reserves framebuffer for itself publishes; the strict
+  comparison aborted the default GeForce configuration on an 8 MiB
+  reservation. Zero and above-range published sizes are still refused.
+- Range-check os_code_off at the Falcon launch, and refuse a relink whose BAR0
+  cannot hold WPR2_HI.
+- gpu_unlock.bar1_max_exp caps the advertised BAR1 size ladder, for boards
+  whose firmware already programmed a larger BAR1 than the ladder default.
+- Include linux/umh.h explicitly on Linux 7.4 and newer, where kmod.h stopped
+  pulling it in, so the DKMS build does not break there.
+- AD106 0x2808 (RTX 4060), reported unlocked with +61% BF16 GEMM.
+
 * Sun Nov 22 2026 Zagitta <zetlon+github@gmail.com> - 3.0.0-1
 - Merge the upstream 3.0.0-beta line: CMP 170HX compute, PCIe Gen2, BAR1 and
   peer-to-peer support, ECC and VBIOS registry overrides delivered before the
