@@ -177,6 +177,9 @@ static void test_recipes_and_payloads(void)
 		{ 0x1e93, 0x164 }, /* RTX 2080 SUPER Max-Q (TU104M) */
 		{ 0x1ed1, 0x164 }, /* RTX 2070 SUPER Laptop (TU104BM) */
 		{ 0x1f08, 0x166 }, /* RTX 2060 (TU106) */
+		{ 0x1f09, 0x166 }, /* TU106 */
+		{ 0x1f0a, 0x166 }, /* TU106 */
+		{ 0x1f0b, 0x166 }, /* TU106 */
 		{ 0x1f14, 0x166 }, /* RTX 2070 Laptop Refresh (TU106M) */
 		{ 0x1f15, 0x166 }, /* RTX 2060 Laptop (TU106M) */
 		{ 0x1f50, 0x166 }, /* RTX 2070 Laptop (TU106BM) */
@@ -191,13 +194,17 @@ static void test_recipes_and_payloads(void)
 		{ 0x2584, 0x177 }, /* RTX 3050 6 GB desktop (GA107) */
 		{ 0x25a2, 0x177 }, /* RTX 3050 Laptop (GA107M) */
 		{ 0x25ac, 0x177 }, /* RTX 3050 6 GB Laptop (GA107BM) */
+		{ 0x25a9, 0x177 }, /* GA107 */
 		{ 0x25ad, 0x177 }, /* RTX 2050 Laptop (GA107) */
 		{ 0x25e2, 0x177 }, /* RTX 3050 Laptop (GA107BM) */
 		{ 0x25ed, 0x177 }, /* RTX 2050 (GA107) */
 		{ 0x2684, 0x192 }, /* RTX 4090 (AD102) */
 		{ 0x2704, 0x193 }, /* RTX 4080 (AD103) */
 		{ 0x2717, 0x193 }, /* RTX 4090 Laptop (AD103M) */
+		{ 0x2730, 0x193 }, /* AD103 */
 		{ 0x2786, 0x194 }, /* RTX 4070 (AD104) */
+		{ 0x2788, 0x194 }, /* AD104 */
+		{ 0x27a0, 0x194 }, /* AD104 */
 		{ 0x27e0, 0x194 }, /* RTX 4080 Laptop (AD104M) */
 		{ 0x2805, 0x196 }, /* RTX 4060 Ti 16 GB (AD106) */
 		{ 0x2808, 0x196 }, /* RTX 4060 (AD106) */
