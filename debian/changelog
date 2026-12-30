@@ -1,6 +1,15 @@
-gpu-unlock (3.1.0) UNRELEASED; urgency=medium
+gpu-unlock (3.1.1) UNRELEASED; urgency=medium
 
-  * Take the fixes the field reported against 3.0.0. A BAR1 restore of a size
+  * Add GA107 0x2584 (RTX 3050 6 GB desktop), TU106 0x1f09, 0x1f0a and
+    0x1f0b, AD103 0x2730, AD104 0x2788 and 0x27a0, and GA107 0x25a9 to the
+    card table, each pinned with its chip in the host test.
+  * The module Makefile auto-detects LLVM=1 for Clang-built kernels from
+    .config, so DKMS builds against those kernels no longer need a manual
+    LLVM override.
+
+ -- Zagitta <zetlon+github@gmail.com>  Wed, 30 Dec 2026 00:00:00 +0000
+
+gpu-unlock (3.1.0) UNRELEASED; urgency=medium A BAR1 restore of a size
     REBAR cannot express is a no-op instead of an aborted unlock: a converted
     GA100 boots with 128 GiB on a capability that stops at 64 GiB, and the
     restore failed its own readback, so the transaction died before the ECC

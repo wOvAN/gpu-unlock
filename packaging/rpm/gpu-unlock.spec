@@ -1,7 +1,7 @@
 %global nvver 610.43.03
 
 Name: gpu-unlock
-Version: 3.1.0
+Version: 3.1.1
 Release: 1%{?dist}
 Summary: GeForce BF16 unlock before the NVIDIA driver loads
 License: GPL-2.0-only
@@ -142,6 +142,14 @@ if [ "$1" -eq 0 ]; then
 fi
 
 %changelog
+* Wed Dec 30 2026 Zagitta <zetlon+github@gmail.com> - 3.1.1-1
+- Add GA107 0x2584 (RTX 3050 6 GB desktop), TU106 0x1f09, 0x1f0a and
+  0x1f0b, AD103 0x2730, AD104 0x2788 and 0x27a0, and GA107 0x25a9 to the
+  card table.
+- The module Makefile auto-detects LLVM=1 for Clang-built kernels from
+  .config, so DKMS builds against those kernels no longer need a manual
+  LLVM override.
+
 * Sun Dec 06 2026 Zagitta <zetlon+github@gmail.com> - 3.1.0-1
 - Take the fixes the field reported against 3.0.0: restoring a BAR1 size REBAR
   cannot express is a no-op instead of an aborted unlock, and memory decoding
