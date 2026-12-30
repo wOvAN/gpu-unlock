@@ -188,6 +188,7 @@ static void test_recipes_and_payloads(void)
 		{ 0x2520, 0x176 }, /* RTX 3060 Laptop (GA106) */
 		{ 0x2560, 0x176 }, /* RTX 3060 Laptop (GA106) */
 		{ 0x2582, 0x177 }, /* RTX 3050 (GA107) */
+		{ 0x2584, 0x177 }, /* RTX 3050 6 GB desktop (GA107) */
 		{ 0x25a2, 0x177 }, /* RTX 3050 Laptop (GA107M) */
 		{ 0x25ac, 0x177 }, /* RTX 3050 6 GB Laptop (GA107BM) */
 		{ 0x25ad, 0x177 }, /* RTX 2050 Laptop (GA107) */
